@@ -1,0 +1,24 @@
+*{box-sizing:border-box}body{margin:0}[hidden]{display:none!important}
+/* Layout: one centred arcade screen, overlays inside it, control strip below. Deliberately dark-only. */
+:root{--bg:#14110f;--panel:#201b18;--line:#4a3d33;--fg:#eadfce;--dim:#a8998a;--rust:#e0793a;--ally:#58b7e8;--foe:#e8584a;--go:#7ddc6a;
+--disp:'Silkscreen',ui-monospace,monospace;--body:'Inter',system-ui,sans-serif;color-scheme:dark}
+html,body{background:var(--bg);color:var(--fg);font-family:var(--body)}
+.wrap{max-width:1180px;margin:0 auto;padding-block:12px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:10px;align-items:center}
+#stage{position:relative;width:100%;max-width:1152px;aspect-ratio:8/5;max-width:min(1152px,calc((100vh - 110px)*1.6));min-width:0;border:2px solid var(--line);background:#000}
+canvas{width:100%;height:100%;display:block;image-rendering:pixelated;cursor:crosshair;touch-action:none;outline:none}
+.over{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:12px;text-align:center;padding:12px;background:rgba(16,13,11,.86);overflow:auto}
+.over h1,.over h2{font-family:var(--disp);margin:0;font-size:clamp(22px,5vw,46px);color:var(--rust);text-shadow:3px 3px 0 #000}
+.over p{margin:0;max-width:54ch;line-height:1.5;font-size:clamp(12px,1.6vw,15px)}
+.roles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;max-width:620px}
+.role{--c:var(--line);display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;text-transform:none;font-family:var(--body);font-size:12px;line-height:1.35;min-width:0}
+.role canvas{width:48px;height:60px;cursor:pointer;image-rendering:pixelated}
+.role b{font-family:var(--disp);font-size:13px;color:var(--c)}
+.role span{color:var(--dim)} .role strong{color:var(--fg);font-weight:600}
+.role[aria-checked="true"]{border-color:var(--c);box-shadow:0 0 0 2px var(--c) inset;background:#2d2521}
+.over .small{font-size:12px;color:var(--dim);max-width:70ch}
+.row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+button{font-family:var(--disp);font-size:14px;padding:10px 16px;background:var(--panel);color:var(--fg);border:2px solid var(--line);cursor:pointer}
+button.main{background:var(--rust);border-color:#ffb072;color:#1a0f08}
+button:hover{filter:brightness(1.15)} button:focus-visible{outline:2px solid var(--go);outline-offset:2px}
+.keys{display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:center;font-size:13px;color:var(--dim)}
+kbd{font-family:var(--disp);font-size:11px;color:var(--fg);border:1px solid var(--line);border-bottom-width:3px;padding:1px 5px;margin-right:4px}

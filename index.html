@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rubble Front</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<div class="wrap">
+  <div id="stage">
+    <canvas id="game" width="1152" height="720" tabindex="0" aria-label="Rubble Front game screen"></canvas>
+    <div class="over" id="menu">
+      <h1>RUBBLE FRONT</h1>
+      <p>Destroy the enemy HQ in the <b style="color:var(--foe)">top-right</b> and keep yours in the <b style="color:var(--ally)">bottom-left</b> standing.</p>
+      <div class="roles" id="roles" role="radiogroup" aria-label="Choose your character"></div>
+      <div class="row">
+        <button class="main" id="start3v3">3v3 with bots</button>
+        <button class="main" id="start1v1">1v1 vs bot</button>
+        <button id="startRaid">Raider waves</button>
+        <button id="startCalm">Practice</button>
+      </div>
+      <p class="small">Press 1, 2 or 3 to pick a character. You only see what your vision cone and your team can see. Needs a keyboard and mouse.</p>
+    </div>
+    <div class="over" id="pause" hidden>
+      <h2>PAUSED</h2>
+      <div class="row"><button class="main" id="resume">Resume</button><button id="quit">Main menu</button></div>
+    </div>
+    <div class="over" id="end" hidden>
+      <h2 id="endTitle"></h2><p id="endText"></p>
+      <div class="row"><button class="main" id="again">Play new map</button><button id="toMenu">Change character</button></div>
+    </div>
+  </div>
+  <div class="keys">
+    <span><kbd>WASD</kbd>move</span><span><kbd>Mouse</kbd>aim</span><span><kbd>L-click</kbd>attack</span><span><kbd>Space</kbd><kbd>Shift</kbd>dash</span><span><kbd>F</kbd>swap weapon</span>
+    <span><kbd>E</kbd><kbd>R-click</kbd>hold to preview, release to build</span><span><kbd>Esc</kbd>cancel / pause</span><span><kbd>M</kbd>sound</span>
+  </div>
+</div>
+<script src="core.js"></script>
+<script src="military.js"></script>
+</body></html>
