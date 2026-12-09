@@ -462,7 +462,7 @@ function refreshFog(){
   fogCtx.putImageData(fog,0,0);mapCtx.putImageData(mm,0,0);
 }
 const visibleAt=(x,y)=>!!G.vis[idx(clamp(Math.floor(x/T),0,W-1),clamp(Math.floor(y/T),0,H-1))];
-const audible=h=>h===G.p||h.team===0||G.seen[0].has(h);
+const audible=h=>h===G.p||h.team===0||G.seen[G.p.team].has(h);
 
 /* ---------- damage ---------- */
 function burst(x,y,color,n,sp=50){for(let i=0;i<n;i++){const a=Math.random()*6.28,v=sp*(.3+Math.random());G.fx.push({x,y,z:6,vx:Math.cos(a)*v,vy:Math.sin(a)*v*.6,vz:30+Math.random()*50,t:.35+Math.random()*.3,c:color});}}
@@ -1255,7 +1255,7 @@ const input={keys:new Set(),mx:VW/2+40,my:VH/2-40,mouse:false,build:null,moveT:0
 // Walls and fog block it (only what the team can see), and it steps aside while the mouse is being moved.
 const autoActive=()=>autoAim&&!input.build&&Date.now()-input.moveT>250;
 function autoTarget(h){
-  const rng=h.weapon===2?LEAP_RANGE:nextMove(h).range,scan=Math.min(rng+1.5*T,Math.max(4.5*T,rng)),seen=G.seen[0];
+  const rng=h.weapon===2?LEAP_RANGE:nextMove(h).range,scan=Math.min(rng+1.5*T,Math.max(4.5*T,rng)),seen=G.seen[G.p.team];
   let low=null,near=null,ld=1e9,nd=1e9;
   for(const e of enemiesOf(h)){
     if(!seen.has(e))continue;
@@ -1537,8 +1537,8 @@ function render(){
   for(const o of G.props)ctx.drawImage(PROPIMG[o.k],o.x,o.y);
   drawMineGround();
 
-  const p=G.p,seen=G.seen[0];
-  const shown=h=>h.dead<=0&&(h.team===0||seen.has(h));     // fog hides enemies
+  const p=G.p,seen=G.seen[G.p.team];
+  const shown=h=>h.dead<=0&&(h.team===p.team||seen.has(h));     // fog hides enemies
   // Y-sorted pass
   const list=[];
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
@@ -1594,8 +1594,8 @@ function render(){
     if(hidden){const keep=p.ghosts;p.ghosts=[];ctx.globalAlpha=.4;drawHero(p);p.ghosts=keep;ctx.globalAlpha=1;}
   }
   for(const h of G.heroes)if(h!==p&&shown(h))drawTag(h);
-  for(const h of G.heroes)if(h.team===0&&hidden(h)){          // small "hidden" eye, only ever shown to the hidden unit's own team
-    const X=Math.round(h.x),Y=Math.round(h.y)-(h===p?25:32);
+// Đổi h.team===0 thành h.team===p.team
+  for(const h of G.heroes)if(h.team===p.team&&hidden(h)){    const X=Math.round(h.x),Y=Math.round(h.y)-(h===p?25:32);
     px(ctx,'#000',X-5,Y-1,10,6);px(ctx,'#e9f5e1',X-4,Y,8,4);px(ctx,'#2b8a4a',X-2,Y,4,4);px(ctx,'#0b0b0b',X-1,Y+1,2,2);px(ctx,'#fff',X-2,Y,1,1);
   }
   // attack target outline (only destructible bricks and resource mines)
@@ -1616,8 +1616,10 @@ function render(){
     if(!b.ok)text(b.why,(b.tx+.5)*T,b.ty*T-WH-7,'#ff9a8c',1,'center');
   }
   // effects are only drawn where the team can see, so fog never leaks positions
-  for(const o of G.swings)if(o.owner.dead<=0&&(o.owner.team===0||seen.has(o.owner)))drawSwing(o);
-  for(const o of G.shots)if(o.team===0||visibleAt(o.x,o.y))drawShot(o);
+  // Đổi o.owner.team===0 thành o.owner.team===p.team
+  for(const o of G.swings)if(o.owner.dead<=0&&(o.owner.team===p.team||seen.has(o.owner)))drawSwing(o);
+  // Đổi o.team===0 thành o.team===p.team
+  for(const o of G.shots)if(o.team===p.team||visibleAt(o.x,o.y))drawShot(o);
   if(p.dead<=0&&G.state==='play'){
     if(weapon().shot&&!input.build){        // range guide, ends at the first wall
       const maxGuide=Math.min(weapon().range,Math.hypot(W*T,H*T));
@@ -1638,12 +1640,12 @@ function render(){
   hud(cx,cy);
 }
 function hud(cx,cy){
-  const p=G.p,a=G.hqs.ally,f=G.hqs.foe,seen=G.seen[0];
-  const bar=(x,y,w,v,max,c,label)=>{px(ctx,'#000',x,y,w+2,7);px(ctx,'#3a2f2a',x+1,y+1,w,5);px(ctx,c,x+1,y+1,Math.ceil(w*v/max),5);text(label,x,y+9,c,1.3);};
+  const p=G.p,myT=p.team,a=myT?G.hqs.foe:G.hqs.ally,f=myT?G.hqs.ally:G.hqs.foe,seen=G.seen[myT];
+  const bar=(x,y,w,v,max,c,label)=>{px(ctx,'#000',x,y,w+2,7);px(ctx,'#3a2f2a',x+1,y+1,w,5);px(ctx,c,x+1,y+1,Math.ceil(w*v/max),5);text(label,x,y+9,c);};
   ctx.fillStyle='rgba(12,10,9,.7)';ctx.fillRect(2,2,96,36);
-  bar(6,6,86,a.hp,a.max,'#58b7e8','YOUR HQ '+Math.ceil(a.hp)+'/'+a.max);
-  bar(6,23,86,f.hp,f.max,'#e8584a',(versus()?'ENEMY HQ ':'RAIDER HQ ')+Math.ceil(f.hp)+'/'+f.max);
-  G.heroes.filter(h=>h.team===0&&h!==p).forEach((h,i)=>{
+  bar(6,6,86,a.hp,a.max,myT?'#e8584a':'#58b7e8','YOUR HQ '+Math.ceil(a.hp)+'/'+a.max);
+  bar(6,23,86,f.hp,f.max,myT?'#58b7e8':'#e8584a',(versus()?'ENEMY HQ ':'RAIDER HQ ')+Math.ceil(f.hp)+'/'+f.max);
+  G.heroes.filter(h=>h.team===myT&&h!==p).forEach((h,i)=>{
     const y=41+i*10;ctx.fillStyle='rgba(12,10,9,.7)';ctx.fillRect(2,y,106,9);
     text({defender:'DEFENDER',attacker:'ATTACKER'}[h.job],4,y+2,h.role.hex,0.82);
     if(h.dead>0)text('DOWN '+Math.ceil(h.dead),46,y+2,'#a8998a',0.82);
@@ -1771,5 +1773,5 @@ function frame(ts){
 }
 newGame('calm',12345);G.msgT=0;
 requestAnimationFrame(frame);
-window.__rubble={get G(){return G},input,start,update,attack,nextMove,render,dash,hurtPlayer,hurt,pick,spawnWeapon,junctions,swapWeapon,ROLES,WEAPONS,placeWall,buildTarget,raycast,damageHQ,updateSight,teamSees,heroSees,updateBot,fight,inBase,T,W,H};
+window.__rubble={get G(){return G},input,start,update,attack,nextMove,render,dash,hurtPlayer,hurt,pick,makeHero,place,spawnWeapon,junctions,swapWeapon,ROLES,WEAPONS,placeWall,buildTarget,raycast,damageHQ,updateSight,teamSees,heroSees,updateBot,fight,inBase,T,W,H};
 })();

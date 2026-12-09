@@ -741,7 +741,7 @@ function drawWorldCustom(G) {
   for (const tm of M.terminals) {
     const X = tm.tx * T, Y = tm.ty * T - WH;
     ctx.drawImage(TERM_IMG[tm.team], X, Y);
-    if (tm.team === 0 && p.dead <= 0) {
+    if (tm.team === p.team && p.dead <= 0) {
       const d = Math.hypot(p.x - (tm.tx + 0.5) * T, p.y - (tm.ty + 0.5) * T);
       if (d <= 2.2 * T && !craftOpen) {
         drawText('[F] CRAFTING TERMINAL', X + 8, Y - 7, '#7ddc6a', 0.85, 'center');
@@ -946,7 +946,7 @@ window.addEventListener('keydown', e => {
   }
 
   if (e.code === 'KeyF') {
-    const tm = M.terminals[0];
+    const tm = M.terminals.find(t => t.team === p.team) || M.terminals[0];
     const dist = Math.hypot(p.x - (tm.tx + 0.5) * T, p.y - (tm.ty + 0.5) * T);
     if (dist <= 2.3 * T) {
       if (!e.repeat) {
@@ -994,4 +994,270 @@ function loopOverlay() {
   requestAnimationFrame(loopOverlay);
 }
 requestAnimationFrame(loopOverlay);
+})();
+(() => {
+  'use strict';
+
+  const R = window.__rubble;
+  if (!R) return;
+
+  const T = R.T || 16;
+  const W = R.W || 63;
+  const H = R.H || 63;
+  const VW = 384;
+  const VH = 240;
+  const WH = 10;
+
+  const cv = document.getElementById('game');
+  const ctx = cv ? cv.getContext('2d') : null;
+  if (!ctx) return;
+
+  // 1. Định nghĩa 4 loại quặng tương ứng với 4 nguyên liệu chế tạo quân sự
+  const ORE_TYPES = ['scrap', 'fiber', 'cell', 'chip'];
+  const ORE_META = {
+    scrap: { label: 'SCRAP',       color: '#e08a4a', core: '#ffbe85', dark: '#7a3e16' },
+    fiber: { label: 'OPTIC FIBER', color: '#d279ee', core: '#f4c2ff', dark: '#6a2682' },
+    cell:  { label: 'POWER CELL',  color: '#58b7e8', core: '#b8ecff', dark: '#1c5c82' },
+    chip:  { label: 'MICROCHIP',   color: '#58d68d', core: '#baffd6', dark: '#1d6b3e' }
+  };
+
+  // Font pixel sắc nét để vẽ nhãn tên loại quặng trên bản đồ
+  const F35 = {
+    A:'25755',B:'65656',C:'34443',D:'65556',E:'74647',F:'74644',G:'34553',H:'55755',I:'72227',J:'11152',
+    K:'55655',L:'44447',M:'57755',N:'65555',O:'25552',P:'65644',Q:'25563',R:'65655',S:'34216',T:'72222',
+    U:'55557',V:'55552',W:'55775',X:'55255',Y:'55222',Z:'71247',0:'75557',1:'26227',2:'61247',3:'61216',
+    4:'55711',5:'74616',6:'34757',7:'71222',8:'75757',9:'75716',':':'02020','/':'11244','!':'22202','+':'02720',
+    '-':'00700','.':'00002',' ':'00000'
+  };
+
+  function drawOreText(str, x, y, color, s = 1, align = 'center') {
+    str = String(str).toUpperCase();
+    const w = str.length * 4 * s - s;
+    if (align === 'center') x -= w >> 1;
+    else if (align === 'right') x -= w;
+    x = Math.round(x);
+    y = Math.round(y);
+    for (const [ox, oy, col] of [[1, 1, '#000'], [0, 0, color]]) {
+      ctx.fillStyle = col;
+      for (let i = 0; i < str.length; i++) {
+        const g = F35[str[i]];
+        if (!g) continue;
+        for (let r = 0; r < 5; r++) {
+          const b = +g[r];
+          for (let c = 0; c < 3; c++) {
+            if (b & (4 >> c)) {
+              ctx.fillRect(x + i * 4 * s + c * s + ox, y + r * s + oy, s, s);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Vô hiệu hóa hàm sinh vũ khí trên bản đồ
+  if (typeof R.spawnWeapon === 'function') {
+    R.spawnWeapon = () => {};
+  }
+
+  let trackedG = null;
+  let mineStates = [];
+  let prevHeroMats = [];
+
+  // Chia đều 8 mỏ thành 4 loại quặng đối xứng 2 nửa bản đồ (mỗi nửa có đủ 4 loại)
+  function classifyMines(G) {
+    if (!G || !Array.isArray(G.mines)) return;
+    const sorted = [...G.mines].sort((a, b) => (a.tx + a.ty) - (b.tx + b.ty) || a.tx - b.tx);
+    const n = sorted.length;
+    for (let i = 0; i < Math.ceil(n / 2); i++) {
+      const ore = ORE_TYPES[i % ORE_TYPES.length];
+      sorted[i].oreType = ore;
+      if (sorted[n - 1 - i]) {
+        sorted[n - 1 - i].oreType = ore;
+      }
+    }
+    mineStates = G.mines.map(m => m.state);
+  }
+
+  // Đồng bộ dữ liệu trận đấu mới & chặn mọi vũ khí rơi ra từ quặng
+  function syncGame(G) {
+    if (!G) return;
+
+    if (G !== trackedG) {
+      trackedG = G;
+      classifyMines(G);
+      prevHeroMats = [];
+      if (Array.isArray(G.heroes)) {
+        for (const h of G.heroes) {
+          h._lockedWeapon = h.weapon;
+        }
+      }
+    }
+
+    // Bảo đảm mọi mỏ đều có nhãn phân loại quặng
+    if (Array.isArray(G.mines) && G.mines.some(m => !m.oreType)) {
+      classifyMines(G);
+    }
+
+    // 1. Bỏ tính năng vũ khí rơi ra từ quặng & xóa sạch vũ khí rơi trên đất
+    if (Array.isArray(G.loot) && G.loot.length > 0) {
+      G.loot.length = 0;
+    }
+
+    // Giữ nguyên vũ khí đã chọn từ đầu cho cả người chơi & Bot (không bị mất khi chết/hồi sinh)
+    if (Array.isArray(G.heroes)) {
+      G.heroes.forEach((h, idxH) => {
+        if (h._lockedWeapon === undefined && h.weapon >= 0) {
+          h._lockedWeapon = h.weapon;
+        }
+        if (h.weapon < 0 && h._lockedWeapon >= 0) {
+          h.weapon = h._lockedWeapon;
+        }
+        if (!prevHeroMats[idxH]) {
+          prevHeroMats[idxH] = { scrap: 0, fiber: 0, cell: 0, chip: 0 };
+        }
+      });
+    }
+
+    // 2. Xử lý rơi đúng loại nguyên liệu khi đập vỡ từng mỏ quặng đã phân loại
+    if (G._mil && Array.isArray(G.mines)) {
+      G.mines.forEach((m, k) => {
+        const prev = mineStates[k];
+        if (prev === 'full' && m.state === 'depleted' && m.oreType) {
+          const ore = m.oreType;
+          const mx = (m.tx + 0.5) * T;
+          const my = (m.ty + 0.5) * T;
+
+          // Xóa các mảnh nguyên liệu ngẫu nhiên vừa sinh ra quanh mỏ (nếu có) và thay bằng đúng loại quặng
+          if (Array.isArray(G._mil.matDrops)) {
+            G._mil.matDrops = G._mil.matDrops.filter(d => Math.hypot(d.x - mx, d.y - my) > 16);
+            for (let j = 0; j < 3; j++) {
+              G._mil.matDrops.push({
+                type: ore,
+                x: mx + (Math.random() - 0.5) * 10,
+                y: my + (Math.random() - 0.5) * 10,
+                t: 0
+              });
+            }
+          }
+
+          // Điều chỉnh phần thưởng Last-Hit về đúng loại quặng của mỏ vừa phá
+          const hitter = m._lastHitter;
+          if (hitter && hitter.mats) {
+            const hIdx = G.heroes.indexOf(hitter);
+            const snap = hIdx >= 0 ? prevHeroMats[hIdx] : null;
+            if (snap) {
+              for (const t of ORE_TYPES) {
+                if ((hitter.mats[t] || 0) > (snap[t] || 0)) {
+                  hitter.mats[t] = snap[t];
+                }
+              }
+            }
+            hitter.mats[ore] = (hitter.mats[ore] || 0) + 1;
+            if (hitter === G.p) {
+              G.msg = 'MINED ' + ORE_META[ore].label + ': +1 BONUS & 3 DROPS!';
+              G.msgT = 2.2;
+            }
+          }
+        }
+        mineStates[k] = m.state;
+      });
+
+      // Cập nhật snapshot kho nguyên liệu của các tướng
+      G.heroes.forEach((h, idxH) => {
+        if (h.mats) {
+          prevHeroMats[idxH] = { ...h.mats };
+        }
+      });
+    }
+  }
+
+  // Bọc R.update để chặn vũ khí rơi từ quặng ngay trong khung hình xử lý logic (không nháy hình)
+  if (typeof R.update === 'function') {
+    const origUpdate = R.update;
+    R.update = function (dt) {
+      const res = origUpdate.apply(this, arguments);
+      syncGame(R.G);
+      return res;
+    };
+  }
+
+  // Vẽ tinh thể màu phân loại & nhãn tên quặng trên từng mỏ trong tầm nhìn
+  const origSave = ctx.save.bind(ctx);
+  const origRestore = ctx.restore.bind(ctx);
+  let inWorldPass = false;
+
+  ctx.save = function () {
+    const G = R.G;
+    if (G && G.state === 'play' && ctx.getTransform().e !== 0) {
+      inWorldPass = true;
+    }
+    return origSave();
+  };
+
+  ctx.restore = function () {
+    if (inWorldPass && R.G) {
+      inWorldPass = false;
+      drawClassifiedOresWorld(R.G);
+    }
+    return origRestore();
+  };
+
+  function drawClassifiedOresWorld(G) {
+    if (!Array.isArray(G.mines)) return;
+    for (const m of G.mines) {
+      if (!m.oreType) continue;
+      const ti = m.ty * W + m.tx;
+      if (G.vis && !G.vis[ti]) continue;
+
+      const meta = ORE_META[m.oreType];
+      const X = m.tx * T;
+      const Y = m.ty * T - WH;
+
+      if (m.state === 'full') {
+        // Vẽ cụm tinh thể màu đặc trưng trên thân mỏ quặng
+        ctx.fillStyle = meta.dark;
+        ctx.fillRect(X + 4, Y + 4, 8, 6);
+        ctx.fillStyle = meta.color;
+        ctx.fillRect(X + 5, Y + 3, 6, 6);
+        ctx.fillStyle = meta.core;
+        ctx.fillRect(X + 6, Y + 4, 2, 3);
+        ctx.fillRect(X + 9, Y + 5, 1, 2);
+
+        // Hiển thị tên đầy đủ loại quặng phía trên mỏ
+        drawOreText(meta.label, X + 8, Y - 7, meta.color, 1, 'center');
+      } else {
+        drawOreText(meta.label + ' (EMPTY)', X + 8, Y - 6, '#8a7d72', 1, 'center');
+      }
+    }
+  }
+
+  // Vẽ chấm phân loại 4 màu quặng lên Minimap góc phải trên
+  function drawClassifiedOresMinimap() {
+    const G = R.G;
+    if (!G || G.state !== 'play' || !Array.isArray(G.mines)) return;
+    syncGame(G);
+
+    const mx = VW - W - 5;
+    const my = 5;
+    for (const m of G.mines) {
+      if (!m.oreType) continue;
+      const ti = m.ty * W + m.tx;
+      if (G.explored && !G.explored[ti]) continue;
+      const meta = ORE_META[m.oreType];
+      ctx.fillStyle = m.state === 'full' ? meta.color : '#5a534e';
+      ctx.fillRect(mx + m.tx - 1, my + m.ty - 1, 3, 3);
+    }
+  }
+
+  // Cập nhật dòng hướng dẫn phím bấm (bỏ "F swap weapon" vì không còn vũ khí rơi)
+  const keysBar = document.querySelector('.keys');
+  if (keysBar && keysBar.innerHTML.includes('swap weapon')) {
+    keysBar.innerHTML = keysBar.innerHTML.replace(/<span><kbd>F<\/kbd>swap weapon<\/span>/i, '');
+  }
+
+  function loop() {
+    drawClassifiedOresMinimap();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
 })();
